@@ -14,10 +14,11 @@ module.exports = {
       .addFields(
         {
           name: '⚔️ Roleplaying Commands',
-          value: '`/rp attack` - Attack a random enemy\n' +
-                 '`/rp defend` - Restore energy defensively\n' +
-                 '`/rp explore` - Search for items\n' +
-                 '`/rp rest` - Restore health and energy',
+          value: '`/rp attack` - Start battle or attack enemy (turn-based)\n' +
+                 '`/rp defend` - Block damage & restore energy in combat\n' +
+                 '`/rp explore` - Search for items (not in combat)\n' +
+                 '`/rp flee` - Escape from current battle\n' +
+                 '`/rp rest` - Restore health and energy (ends battle)',
           inline: false
         },
         {
@@ -46,10 +47,11 @@ module.exports = {
         },
         {
           name: '💡 Tips',
-          value: '• Combat costs 20 energy, exploring costs 15\n' +
-                 '• Rest when your health is low\n' +
-                 '• Sell common items for gems\n' +
-                 '• Use items strategically in tough fights\n' +
+          value: '• Combat is turn-based - you and enemy alternate\n' +
+                 '• Attack costs 20 energy, explore costs 15\n' +
+                 '• Defend reduces damage by 50% and restores energy\n' +
+                 '• Flee if a battle is too tough\n' +
+                 '• Can\'t explore during combat\n' +
                  '• Level up to face stronger enemies!',
           inline: false
         }

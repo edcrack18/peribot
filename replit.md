@@ -6,9 +6,12 @@ A Discord bot themed after Peridot from Steven Universe with command-based rolep
 ## Recent Changes
 - **October 19, 2025**: Initial project setup
   - Created Discord bot with slash commands
-  - Implemented roleplaying system with attack, defend, explore, and rest commands
+  - Implemented roleplaying system with attack, defend, explore, flee, and rest commands
   - Built user profile system with levels, stats, and inventory
-  - Added combat mechanics with turn-based fighting
+  - Added persistent turn-based combat system with state management
+  - Combat alternates between player and enemy each turn
+  - Players can attack, defend (50% damage reduction), or flee during battle
+  - Exploration blocked during combat for proper game flow
   - Created item system with multiple rarities and effects
   - Implemented leaderboard system
 
@@ -37,9 +40,10 @@ A Discord bot themed after Peridot from Steven Universe with command-based rolep
 ```
 
 ### Key Features
-- **Roleplaying Commands**: Attack enemies, defend, explore, and rest
+- **Roleplaying Commands**: Attack enemies, defend, explore, flee, and rest
 - **User Profiles**: Track level, XP, health, energy, attack, defense, inventory, and gems
-- **Combat System**: Turn-based battles with critical hits and damage calculation
+- **Turn-Based Combat System**: Persistent battles that alternate between player and enemy turns
+- **Combat Actions**: Attack (deal damage), Defend (reduce damage + restore energy), Flee (escape)
 - **Item System**: 4 rarity tiers (common, uncommon, rare, legendary) with various effects
 - **Leaderboards**: Rank by level, wins, gems, or win rate
 - **Peridot Personality**: Authentic character responses and reactions

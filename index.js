@@ -6,8 +6,6 @@ const { loadUserData, saveUserData } = require('./src/utils/database');
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
   ],
 });
 
@@ -27,7 +25,10 @@ for (const file of commandFiles) {
 client.once('ready', () => {
   console.log(`✅ Peridot bot is online! Logged in as ${client.user.tag}`);
   console.log(`🤖 Serving ${client.guilds.cache.size} server(s)`);
-  client.user.setActivity('with gem technology', { type: 'PLAYING' });
+  client.user.setPresence({
+    activities: [{ name: 'with gem technology', type: 0 }],
+    status: 'online',
+  });
 });
 
 client.on('interactionCreate', async interaction => {

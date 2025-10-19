@@ -1,8 +1,9 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getUserProfile, updateUserProfile } = require('../utils/database');
 const { getRandomResponse, getPeridotReaction } = require('../utils/peridot');
-const { calculateDamage, applyDamage, useEnergy, restoreEnergy, checkLevelUp, getRandomEnemy } = require('../utils/combat');
+const { calculateDamage, checkLevelUp, getRandomEnemy } = require('../utils/combat');
 const { getRandomItem, getRarityEmoji } = require('../utils/items');
+const { startBattle, getBattle, updateBattle, endBattle, hasBattle } = require('../utils/combat-state');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -11,29 +12,34 @@ module.exports = {
     .addSubcommand(subcommand =>
       subcommand
         .setName('attack')
-        .setDescription('Attack a random enemy')
+        .setDescription('Attack the enemy or start a new battle')
     )
     .addSubcommand(subcommand =>
       subcommand
         .setName('defend')
-        .setDescription('Take a defensive stance and restore energy')
+        .setDescription('Take a defensive stance to reduce damage and restore energy')
     )
     .addSubcommand(subcommand =>
       subcommand
         .setName('explore')
-        .setDescription('Explore the area for items and resources')
+        .setDescription('Explore the area for items and resources (must not be in combat)')
     )
     .addSubcommand(subcommand =>
       subcommand
         .setName('rest')
-        .setDescription('Rest to restore health and energy')
+        .setDescription('Rest to restore health and energy (ends current battle)')
+    )
+    .addSubcommand(subcommand =>
+      subcommand
+        .setName('flee')
+        .setDescription('Flee from the current battle')
     ),
   
   async execute(interaction) {
     const subcommand = interaction.options.getSubcommand();
     const user = getUserProfile(interaction.user.id);
     
-    if (user.health <= 0) {
+    if (user.health <= 0 && subcommand !== 'rest') {
       await interaction.reply({
         content: `${getPeridotReaction('greetings')} You're poofed! Use \`/rp rest\` to recover!`,
         ephemeral: true
@@ -54,6 +60,9 @@ module.exports = {
       case 'rest':
         await handleRest(interaction, user);
         break;
+      case 'flee':
+        await handleFlee(interaction, user);
+        break;
     }
   }
 };
@@ -71,21 +80,40 @@ async function handleAttack(interaction, user) {
   
   user.energy -= energyCost;
   
-  const enemy = getRandomEnemy(user.level);
+  let battle = getBattle(user.id);
+  let isNewBattle = false;
+  
+  if (!battle) {
+    const enemy = getRandomEnemy(user.level);
+    startBattle(user.id, enemy);
+    battle = getBattle(user.id);
+    isNewBattle = true;
+  }
+  
+  const enemy = battle.enemy;
   
   const playerAttack = calculateDamage(user, enemy);
   enemy.health -= playerAttack.damage;
   
-  let resultMessage = `⚔️ **Combat Initiated!**\n\n`;
-  resultMessage += `You encountered a **${enemy.name}** (Lvl ${enemy.level})!\n\n`;
+  let resultMessage = '';
+  
+  if (isNewBattle) {
+    resultMessage += `⚔️ **Combat Initiated!**\n\n`;
+    resultMessage += `You encountered a **${enemy.name}** (Lvl ${enemy.level})!\n`;
+    resultMessage += `Enemy Health: ${enemy.health + playerAttack.damage}/${enemy.health + playerAttack.damage}\n\n`;
+  }
+  
+  resultMessage += `**Your Turn:**\n`;
   
   if (playerAttack.isCritical) {
     resultMessage += `${getPeridotReaction('critical_hit')}\n`;
   }
   
   resultMessage += `💥 You dealt **${playerAttack.damage}** damage!\n`;
+  resultMessage += `Enemy Health: ${Math.max(0, enemy.health)}/${enemy.health + playerAttack.damage}\n`;
   
   let victory = false;
+  let defeat = false;
   
   if (enemy.health <= 0) {
     victory = true;
@@ -104,58 +132,119 @@ async function handleAttack(interaction, user) {
       resultMessage += `You are now level ${user.level}!\n`;
       resultMessage += `Stats increased: +20 HP, +10 Energy, +3 ATK, +2 DEF`;
     }
+    
+    endBattle(user.id);
   } else {
     const enemyAttack = calculateDamage(enemy, user);
     user.health = Math.max(0, user.health - enemyAttack.damage);
     
-    resultMessage += `\n🗡️ The ${enemy.name} counterattacks!\n`;
+    resultMessage += `\n**Enemy Turn:**\n`;
+    resultMessage += `🗡️ The ${enemy.name} counterattacks!\n`;
     resultMessage += `💢 You took **${enemyAttack.damage}** damage!\n`;
     
     if (user.health <= 0) {
+      defeat = true;
       user.losses += 1;
       resultMessage += `\n💀 **Defeated!** ${getRandomResponse('defeat')}\n`;
       resultMessage += `Use \`/rp rest\` to recover!`;
-    } else if (user.health < user.maxHealth * 0.3) {
-      resultMessage += `\n${getRandomResponse('lowHealth')}`;
+      endBattle(user.id);
+    } else {
+      resultMessage += `\n💡 **Choose your next action:** Use \`/rp attack\`, \`/rp defend\`, or \`/rp flee\``;
+      
+      if (user.health < user.maxHealth * 0.3) {
+        resultMessage += `\n⚠️ ${getRandomResponse('lowHealth')}`;
+      }
+      
+      battle.turn += 1;
+      updateBattle(user.id, { enemy, turn: battle.turn });
     }
   }
   
   updateUserProfile(user.id, user);
   
   const embed = new EmbedBuilder()
-    .setColor(victory ? '#00FF00' : '#FF0000')
-    .setTitle(victory ? '⚔️ Victory!' : '⚔️ Combat')
+    .setColor(victory ? '#00FF00' : defeat ? '#FF0000' : '#FFA500')
+    .setTitle(victory ? '⚔️ Victory!' : defeat ? '💀 Defeat' : `⚔️ Combat - Turn ${battle.turn}`)
     .setDescription(resultMessage)
     .addFields(
       { name: '❤️ Your Health', value: `${user.health}/${user.maxHealth}`, inline: true },
       { name: '⚡ Your Energy', value: `${user.energy}/${user.maxEnergy}`, inline: true }
     )
-    .setFooter({ text: 'Use /rp to continue your adventure!' })
+    .setFooter({ text: victory || defeat ? 'Battle ended' : 'Combat continues...' })
     .setTimestamp();
   
   await interaction.reply({ embeds: [embed] });
 }
 
 async function handleDefend(interaction, user) {
+  const battle = getBattle(user.id);
+  
+  if (!battle) {
+    await interaction.reply({
+      content: "You're not in combat! Use `/rp attack` to start a battle, or `/rp explore` to find items.",
+      ephemeral: true
+    });
+    return;
+  }
+  
   const energyRestore = 30;
   user.energy = Math.min(user.maxEnergy, user.energy + energyRestore);
+  
+  const enemy = battle.enemy;
+  
+  let resultMessage = `**Your Turn:**\n`;
+  resultMessage += `🛡️ You take a defensive stance!\n`;
+  resultMessage += `⚡ Restored **${energyRestore}** energy!\n`;
+  
+  const enemyAttack = calculateDamage(enemy, user);
+  const reducedDamage = Math.floor(enemyAttack.damage * 0.5);
+  user.health = Math.max(0, user.health - reducedDamage);
+  
+  resultMessage += `\n**Enemy Turn:**\n`;
+  resultMessage += `🗡️ The ${enemy.name} attacks!\n`;
+  resultMessage += `🛡️ Your defense absorbed half the damage!\n`;
+  resultMessage += `💢 You took **${reducedDamage}** damage (reduced from ${enemyAttack.damage})!\n`;
+  
+  let defeat = false;
+  
+  if (user.health <= 0) {
+    defeat = true;
+    user.losses += 1;
+    resultMessage += `\n💀 **Defeated!** ${getRandomResponse('defeat')}\n`;
+    resultMessage += `Use \`/rp rest\` to recover!`;
+    endBattle(user.id);
+  } else {
+    resultMessage += `\n💡 **Choose your next action:** Use \`/rp attack\`, \`/rp defend\`, or \`/rp flee\``;
+    battle.turn += 1;
+    updateBattle(user.id, { turn: battle.turn });
+  }
   
   updateUserProfile(user.id, user);
   
   const embed = new EmbedBuilder()
-    .setColor('#0099FF')
-    .setTitle('🛡️ Defensive Stance')
-    .setDescription(`${getRandomResponse('greetings')}\n\nYou take a defensive position and catch your breath.\n\n⚡ Restored **${energyRestore}** energy!`)
+    .setColor(defeat ? '#FF0000' : '#0099FF')
+    .setTitle(defeat ? '💀 Defeat' : `🛡️ Defend - Turn ${battle.turn}`)
+    .setDescription(resultMessage)
     .addFields(
-      { name: '❤️ Health', value: `${user.health}/${user.maxHealth}`, inline: true },
-      { name: '⚡ Energy', value: `${user.energy}/${user.maxEnergy}`, inline: true }
+      { name: '❤️ Your Health', value: `${user.health}/${user.maxHealth}`, inline: true },
+      { name: '⚡ Your Energy', value: `${user.energy}/${user.maxEnergy}`, inline: true },
+      { name: '👹 Enemy Health', value: `${enemy.health}`, inline: true }
     )
+    .setFooter({ text: defeat ? 'Battle ended' : 'Combat continues...' })
     .setTimestamp();
   
   await interaction.reply({ embeds: [embed] });
 }
 
 async function handleExplore(interaction, user) {
+  if (hasBattle(user.id)) {
+    await interaction.reply({
+      content: "You can't explore while in combat! Use `/rp flee` to escape first, or finish the battle.",
+      ephemeral: true
+    });
+    return;
+  }
+  
   const energyCost = 15;
   
   if (user.energy < energyCost) {
@@ -210,6 +299,15 @@ async function handleExplore(interaction, user) {
 }
 
 async function handleRest(interaction, user) {
+  const battle = getBattle(user.id);
+  
+  let message = '';
+  
+  if (battle) {
+    message += `⚠️ You fled from the ${battle.enemy.name}!\n\n`;
+    endBattle(user.id);
+  }
+  
   const healthRestore = Math.floor(user.maxHealth * 0.5);
   const energyRestore = user.maxEnergy;
   
@@ -218,10 +316,41 @@ async function handleRest(interaction, user) {
   
   updateUserProfile(user.id, user);
   
+  message += `You take a break and recover your strength.\n\n`;
+  message += `❤️ Restored **${healthRestore}** health!\n`;
+  message += `⚡ Fully restored energy!\n\n`;
+  message += `"Fine, I suppose even I need maintenance sometimes..."`;
+  
   const embed = new EmbedBuilder()
     .setColor('#00FF00')
     .setTitle('💤 Resting')
-    .setDescription(`You take a break and recover your strength.\n\n❤️ Restored **${healthRestore}** health!\n⚡ Fully restored energy!\n\n"Fine, I suppose even I need maintenance sometimes..."`)
+    .setDescription(message)
+    .addFields(
+      { name: '❤️ Health', value: `${user.health}/${user.maxHealth}`, inline: true },
+      { name: '⚡ Energy', value: `${user.energy}/${user.maxEnergy}`, inline: true }
+    )
+    .setTimestamp();
+  
+  await interaction.reply({ embeds: [embed] });
+}
+
+async function handleFlee(interaction, user) {
+  const battle = getBattle(user.id);
+  
+  if (!battle) {
+    await interaction.reply({
+      content: "You're not in combat! There's nothing to flee from.",
+      ephemeral: true
+    });
+    return;
+  }
+  
+  endBattle(user.id);
+  
+  const embed = new EmbedBuilder()
+    .setColor('#FFAA00')
+    .setTitle('🏃 Fled from Battle')
+    .setDescription(`You successfully escaped from the ${battle.enemy.name}!\n\n"Strategic retreat! A wise choice for preserving one's form!"`)
     .addFields(
       { name: '❤️ Health', value: `${user.health}/${user.maxHealth}`, inline: true },
       { name: '⚡ Energy', value: `${user.energy}/${user.maxEnergy}`, inline: true }
