@@ -5,6 +5,8 @@ const { calculateDamage, checkLevelUp, getRandomEnemy } = require('../utils/comb
 const { getRandomItem, getRarityEmoji } = require('../utils/items');
 const { startBattle, getBattle, updateBattle, endBattle, hasBattle } = require('../utils/combat-state');
 
+const cooldowns = new Map();
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('rp')
@@ -237,6 +239,20 @@ async function handleDefend(interaction, user) {
 }
 
 async function handleExplore(interaction, user) {
+  const cooldownKey = `explore-${user.id}`;
+  const cooldownTime = 60000;
+  
+  if (cooldowns.has(cooldownKey)) {
+    const expirationTime = cooldowns.get(cooldownKey);
+    const timeLeft = Math.ceil((expirationTime - Date.now()) / 1000);
+    
+    await interaction.reply({
+      content: `Patience, clod! You can explore again in **${timeLeft}** seconds. Even I need time to recalibrate my scanners!`,
+      ephemeral: true
+    });
+    return;
+  }
+  
   if (hasBattle(user.id)) {
     await interaction.reply({
       content: "You can't explore while in combat! Use `/rp flee` to escape first, or finish the battle.",
@@ -270,6 +286,9 @@ async function handleExplore(interaction, user) {
   user.inventory.push(item);
   updateUserProfile(user.id, user);
   
+  cooldowns.set(cooldownKey, Date.now() + cooldownTime);
+  setTimeout(() => cooldowns.delete(cooldownKey), cooldownTime);
+  
   let message = `${getRandomResponse('exploration')}\n\n`;
   message += `🔍 You discovered: ${getRarityEmoji(item.rarity)} **${item.name}**\n`;
   message += `Rarity: ${item.rarity.toUpperCase()}\n`;
@@ -299,6 +318,20 @@ async function handleExplore(interaction, user) {
 }
 
 async function handleRest(interaction, user) {
+  const cooldownKey = `rest-${user.id}`;
+  const cooldownTime = 60000;
+  
+  if (cooldowns.has(cooldownKey)) {
+    const expirationTime = cooldowns.get(cooldownKey);
+    const timeLeft = Math.ceil((expirationTime - Date.now()) / 1000);
+    
+    await interaction.reply({
+      content: `Hold on, clod! You just rested. You can rest again in **${timeLeft}** seconds. My systems require proper cooldown periods!`,
+      ephemeral: true
+    });
+    return;
+  }
+  
   const battle = getBattle(user.id);
   
   let message = '';
@@ -315,6 +348,9 @@ async function handleRest(interaction, user) {
   user.energy = energyRestore;
   
   updateUserProfile(user.id, user);
+  
+  cooldowns.set(cooldownKey, Date.now() + cooldownTime);
+  setTimeout(() => cooldowns.delete(cooldownKey), cooldownTime);
   
   message += `You take a break and recover your strength.\n\n`;
   message += `❤️ Restored **${healthRestore}** health!\n`;
