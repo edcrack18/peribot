@@ -25,10 +25,30 @@ for (const file of commandFiles) {
 client.once('ready', () => {
   console.log(`✅ Peridot bot is online! Logged in as ${client.user.tag}`);
   console.log(`🤖 Serving ${client.guilds.cache.size} server(s)`);
+  
+  const statuses = [
+    "with gem technology",
+    "in the Kindergarten",
+    "analyzing Earth's Wi-Fi",
+    "installing limb enhancers",
+    "fixing a warp pad",
+    "studying organic life"
+  ];
+
+  let i = 0;
   client.user.setPresence({
-    activities: [{ name: 'with gem technology', type: 0 }],
+    activities: [{ name: statuses[0], type: 4 }],
     status: 'online',
   });
+  
+  setInterval(() => {
+    i = (i + 1) % statuses.length;
+    const status = statuses[i];
+    client.user.setPresence({
+      activities: [{ name: status, type: 4 }],
+      status: 'online',
+    });
+  }, 20000);
 });
 
 client.on('interactionCreate', async interaction => {
