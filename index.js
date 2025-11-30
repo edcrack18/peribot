@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const { loadUserData, saveUserData } = require('./src/utils/database');
 
+require('dotenv').config();
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -17,15 +19,17 @@ const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('
 for (const file of commandFiles) {
   const filePath = path.join(commandsPath, file);
   const command = require(filePath);
+
   if ('data' in command && 'execute' in command) {
     client.commands.set(command.data.name, command);
   }
 }
 
-client.once('ready', () => {
+// ▶️ FIX: Replace "ready" with "clientReady" to avoid the future deprecation
+client.once('clientReady', () => {
   console.log(`✅ Peridot bot is online! Logged in as ${client.user.tag}`);
   console.log(`🤖 Serving ${client.guilds.cache.size} server(s)`);
-  
+
   const statuses = [
     "with gem technology",
     "in the Kindergarten",
@@ -36,11 +40,12 @@ client.once('ready', () => {
   ];
 
   let i = 0;
+
   client.user.setPresence({
     activities: [{ name: statuses[0], type: 4 }],
     status: 'online',
   });
-  
+
   setInterval(() => {
     i = (i + 1) % statuses.length;
     const status = statuses[i];
@@ -63,7 +68,7 @@ client.on('interactionCreate', async interaction => {
   } catch (error) {
     console.error('Error executing command:', error);
     const errorMessage = '⚠️ Clod! There was an error executing this command!';
-    
+
     if (interaction.replied || interaction.deferred) {
       await interaction.followUp({ content: errorMessage, ephemeral: true });
     } else {

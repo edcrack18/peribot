@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { fetchGif } = require('../utils/tenor');
+const gifs = require('../../data/actionGifs.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -10,33 +10,31 @@ module.exports = {
         .setDescription('The user to high five')
         .setRequired(false)
     ),
-  
+
   async execute(interaction) {
     const target = interaction.options.getUser('user');
-    const gifUrl = await fetchGif('Steven Universe high five');
-    
+
+    const list = gifs.highfive;
+    const gif = list[Math.floor(Math.random() * list.length)];
+
     let description;
+
     if (target) {
       if (target.id === interaction.user.id) {
-        description = `**${interaction.user.username}** high fives themselves! A little awkward, but we support it!`;
+        description = `**${interaction.user.username}** high-fives themselves! A little awkward, but valid ✋😔`;
       } else {
-        description = `**${interaction.user.username}** gives **${target.username}** a high five! ✋`;
+        description = `**${interaction.user.username}** gives **${target.username}** a high five! ✋💥`;
       }
     } else {
-      description = `**${interaction.user.username}** puts their hand up for a high five! Don't leave them hanging!`;
+      description = `**${interaction.user.username}** puts their hand up for a high five! Somebody slap it! ✋`;
     }
-    
+
     const embed = new EmbedBuilder()
       .setColor('#4ECDC4')
       .setDescription(description)
+      .setImage(gif)
       .setTimestamp();
-    
-    if (gifUrl) {
-      embed.setImage(gifUrl);
-    } else {
-      embed.setFooter({ text: '✋ High five! ✋' });
-    }
-    
+
     await interaction.reply({ embeds: [embed] });
   }
 };
